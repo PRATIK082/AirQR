@@ -26,12 +26,12 @@ import socket
 PORT_HTTP = 8765
 PORT_HTTPS = 8766
 HERE = os.path.dirname(os.path.abspath(__file__))
-MOBILE = os.path.join(HERE, "mobile")
+WEB = os.path.join(os.path.dirname(HERE), "web")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
-        super().__init__(*a, directory=MOBILE, **kw)
+        super().__init__(*a, directory=WEB, **kw)
 
     def log_message(self, *a):
         pass
@@ -88,7 +88,7 @@ if __name__ == "__main__":
     ap.add_argument("--https", action="store_true", help="Serve via HTTPS (for phone camera)")
     ap.add_argument("--port", type=int, default=None)
     args = ap.parse_args()
-    os.chdir(MOBILE)
+    os.chdir(WEB)
     ip = lan_ip()
     if args.https:
         import ssl

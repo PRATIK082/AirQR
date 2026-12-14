@@ -20,6 +20,7 @@ This folder provides a **direct-run** layer for PC and mobile **without modifyin
 5. Use the web receiver (Enable Camera) to scan the PC screen.
 
 ## Notes
-- Mobile web receiver supports uncompressed transfers; use `py airqr send <source> --web` on PC for compatibility.
-- Native mobile apps are on the roadmap (see PLAN.md); this framework uses the web PWA for direct mobile run.
+- The server serves the single shared `web/` directory (legacy QR receiver, optical screen receiver, and web sender).
+- Web receiver supports uncompressed transfers; use `py airqr send <source> --web` on PC, or `py airqr send <file> --optical` with the Optical tab for the grid receiver.
+- Native Android/iOS apps live under `mobile/`; this framework uses the web PWA for direct mobile run.
 - This framework only wraps/exposes existing functionality; core code under `core/`, `sender.py`, `receiver.py` is untouched.

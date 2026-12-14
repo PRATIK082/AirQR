@@ -226,7 +226,7 @@ fun ReceiverScreen() {
             }
         } else {
             AndroidView(
-                factory { ctx ->
+                factory = { ctx ->
                     PreviewView(ctx).also { previewView = it }
                 },
                 modifier = Modifier.fillMaxWidth().height(320.dp)

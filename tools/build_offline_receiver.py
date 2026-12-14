@@ -34,9 +34,9 @@ body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background:
 button { padding: 0.7rem 1rem; border-radius: 10px; border: none; background: #4f8cff; color: white; font-size: 1rem; cursor: pointer; margin: 0.3rem; }
 #status { margin-top: 1rem; font-family: monospace; white-space: pre-wrap; }
 .bar { height: 10px; background: #2a2f3a; border-radius: 6px; overflow: hidden; margin-top: 0.5rem; }
-.bar > div { height: 100%; background: #4f8cff; width: 0%%; }
+.bar > div { height: 100%; background: #4f8cff; width: 0%; }
 .note { opacity: 0.7; font-size: 0.85rem; margin-top: 1rem; }
-video { width: 100%%; margin-top: 1rem; border-radius: 12px; background: #000; }
+video { width: 100%; margin-top: 1rem; border-radius: 12px; background: #000; }
 </style>
 </head>
 <body>
@@ -50,11 +50,13 @@ video { width: 100%%; margin-top: 1rem; border-radius: 12px; background: #000; }
 <div class="bar"><div id="recvBar"></div></div>
 </div>
 <script>
-/* === inlined jsQR.js === */
+/* === inlined common.js === */
 """
 
 
 def main():
+    with open(os.path.join(WEB, "common.js"), "r", encoding="utf-8") as f:
+        common = f.read()
     with open(os.path.join(WEB, "jsQR.js"), "r", encoding="utf-8") as f:
         jsqr = f.read()
     with open(os.path.join(WEB, "receiver.js"), "r", encoding="utf-8") as f:
@@ -62,6 +64,8 @@ def main():
     # receiver.js expects #recvStats/#recvBar optionally; guard missing nodes.
     out = (
         HTML_HEAD
+        + common
+        + "\n/* === inlined jsQR.js === */\n"
         + jsqr
         + "\n/* === inlined receiver.js === */\n"
         + receiver

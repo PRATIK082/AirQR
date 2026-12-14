@@ -8,8 +8,9 @@ Both apps implement the same `AQ` binary protocol as `core/protocol.py` (base64 
 
 ## Structure
 
-- `android/` — Kotlin + CameraX + ML Kit + Jetpack Compose (receiver + sender, tunable params)
+- `android/` — Kotlin + CameraX + ML Kit + Jetpack Compose (real QR receiver + native ZXing QR sender with file picker, SHA-256 hashing, manifest/frame builder, tunable params)
 - `ios/` — Swift + SwiftUI + AVFoundation + Vision (receiver + sender, tunable params)
+- The web PWA `web/` also includes an **Optical (screen)** tab for the denser OTF1 96×64 optical-grid protocol (see `docs/protocol.md`).
 
 ## Tunable sender params (both natives + web)
 

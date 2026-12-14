@@ -7,10 +7,8 @@ import getpass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import protocol as P
-from core.protocol import (Packet, FLAG_COMPRESSED, FLAG_ENCRYPTED, FLAG_FINAL,
-                           FLAG_MANIFEST, FLAG_DONE, FLAG_PARITY, FLAG_ACK,
-                           make_ack, parse_ack)
+from core.protocol import (Packet, FLAG_ENCRYPTED, FLAG_MANIFEST, FLAG_DONE,
+                           FLAG_ACK, make_ack)
 from core.manifest import parse_manifest
 from core.chunker import assemble_chunks
 from core.integrity import sha256_file
@@ -27,7 +25,18 @@ def is_data_any(s):
         return False
 
 
-def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, resume=False):
+def safe_output_path(dest: str, rel: str):
+    """Resolve rel inside dest, rejecting absolute paths and traversal."""
+    root = os.path.realpath(dest)
+    target = os.path.realpath(os.path.join(root, rel))
+    try:
+        inside = os.path.commonpath([root, target]) == root
+    except ValueError:
+        inside = False
+    return target if inside and target != root else None
+
+
+def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0):
     os.makedirs(dest, exist_ok=True)
     try:
         from qr_utils import QRDisplay, QRScanner
@@ -63,11 +72,6 @@ def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, r
                 manifest = parse_manifest(mbytes)
                 encrypted = any(f.get("encrypted") for f in manifest["files"])
                 salt = manifest["salt"]
-                if encrypted:
-                    if not passphrase:
-                        # prompt
-                        nonlocal_pass = None
-                    # derive key later when passphrase known
                 parity_count = manifest["parity_count"]
                 for fi, f in enumerate(manifest["files"]):
                     fid = fi + 1
@@ -137,7 +141,7 @@ def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, r
 
     try:
         print("Scanning for QR codes... (press q in camera window to quit)")
-        while not all_complete():
+        while not (done_received and manifest is not None):
             raw = scanner.scan(timeout=2.0, filter_fn=is_data_any)
             if raw is None:
                 continue
@@ -147,12 +151,9 @@ def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, r
                 continue
             process_packet(pkt)
 
-        # Recovery rounds for missing
+        # Try FEC first, then request any remaining missing chunks.
+        all_complete()
         for rnd in range(3):
-            if all(i in fd["chunks"] for fid, fd in files_data.items() for i in range(fd["data_count"])):
-                # all data present
-                pass
-            # check missing
             missing_any = False
             for fid, fd in files_data.items():
                 dc = fd["data_count"]
@@ -175,6 +176,8 @@ def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, r
                 except Exception:
                     continue
                 process_packet(pkt)
+                if all_complete():
+                    break
             if all_complete():
                 break
 
@@ -210,7 +213,10 @@ def receive_transfer(dest, passphrase=None, display_mode="image", camera_id=0, r
                 raw_data = compressed_data
             raw_data = raw_data[:info["size"]]
             rel = info["name"]
-            out_path = os.path.join(dest, rel)
+            out_path = safe_output_path(dest, rel)
+            if out_path is None:
+                print(f"Skipping unsafe path: {rel}")
+                continue
             os.makedirs(os.path.dirname(out_path) or dest, exist_ok=True)
             # duplicate detection
             if os.path.exists(out_path):
@@ -244,13 +250,12 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     p_recv = sub.add_parser("receive")
     p_recv.add_argument("--dest", default="./received")
-    p_recv.add_argument("--resume", action="store_true")
     p_recv.add_argument("--display", default="image", choices=["image", "ascii"])
     p_recv.add_argument("--camera", type=int, default=0)
     p_recv.add_argument("--passphrase", default=None)
     args = parser.parse_args()
     if args.cmd == "receive":
-        receive_transfer(args.dest, args.passphrase, args.display, args.camera, args.resume)
+        receive_transfer(args.dest, args.passphrase, args.display, args.camera)
 
 
 if __name__ == "__main__":

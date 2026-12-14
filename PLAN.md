@@ -5,24 +5,24 @@
 > No internet, Wi-Fi, Bluetooth, mobile data, cloud, account, pairing, or server required.
 
 **Repository:** https://github.com/PRATIK082/AirQR
-**Status:** Prototype (Python) → Production plan (this document)
-**Last updated:** 2026-11-09
+**Status:** v1.1 released (production plan continues below)
+**Last updated:** 2026-12-14
 
 ---
 
-## 0. Current Prototype (existing code)
+## 0. Current Implementation (v1.1)
 
-The repo currently contains a working Python prototype (`main.py`, `sender.py`, `receiver.py`, `qr_utils.py`, `protocol.py`, `state.py`) that:
+AirQR now ships as a production-ready Python CLI plus web PWA and native mobile apps:
 
-- Splits files into ~1200-byte chunks, encodes each as a QR code shown on screen.
-- Receiver scans with OpenCV, reassembles chunks, writes files.
-- Bidirectional ACK protocol: receiver shows ACK QR; sender retries on timeout (3 attempts, 3s).
-- Integrity: CRC32 per chunk + MD5 per file.
-- Resume via `transfer_state.json`.
-- Display modes: OpenCV window (auto-sized, always-on-top) or ASCII art.
-- CLI: `python main.py sender --source DIR` / `python main.py receiver --dest DIR [--resume]`.
+- **Binary AQ protocol** (`core/protocol.py`, `core/manifest.py`): compact 30-byte little-endian header, CRC32 per packet, base64 QR frames, binary manifest with folder structure, MIME types, mtimes, and SHA-256 file hashes.
+- **Reliability & security** (`core/`): Zstd compression, optional AES-256-GCM + Argon2id encryption, Reed-Solomon erasure FEC, selective retransmission, adaptive chunk sizing, and safe output paths.
+- **CLI** (`airqr send` / `airqr receive`): normal ACK-driven screen↔camera transfer, `--web` uncompressed web-compatible mode, `--broadcast` no-ACK looping, and `--optical` OTF1 optical-grid mode (96×64 cells, 750-byte frames, 700-byte chunks, resend rounds, SHA-256 verification).
+- **Web PWA** (`web/`): three tabs — QR receiver, Optical grid receiver (camera calibration, finder tracking, Otsu decoding, IndexedDB resume, Web Crypto SHA-256), and sender. Deployed to GitHub Pages at https://pratik082.github.io/AirQR/ and servable locally via `python framework/run.py` (HTTP or `--https`).
+- **Single-file offline receiver** (`web/receive-offline.html`) built by `tools/build_offline_receiver.py`.
+- **Native apps** (`mobile/android`, `mobile/ios`): Android Compose receiver (CameraX + ML Kit) and native QR sender (ZXing), plus iOS apps.
+- **Cleanup**: legacy prototype `protocol.py`, `state.py`, `qr/` package, and duplicated `framework/mobile` copies were removed; heavy optional dependencies load lazily; fixed duplicate manifest builds, dead ACK parsing code, path traversal, and packaging metadata.
 
-**Prototype gaps vs. production spec:** JSON-based (not compact binary) packets, MD5 (not SHA-256), no compression, no encryption, no FEC, no folder structure preservation, no mobile apps, no web PWA, no i18n, no accessibility modes.
+**Remaining roadmap gaps:** i18n/localization, accessibility modes (large-text/high-contrast), transfer ETA/preview refinements, broader native sender/receiver parity, and additional automated browser/UI tests.
 
 ---
 

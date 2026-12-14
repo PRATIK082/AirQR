@@ -141,6 +141,73 @@ class QRDisplay:
             cv2.waitKey(1)
 
 
+class OpticalDisplay:
+    """Render 96x64 optical-grid frames (OptiTransfer protocol) on screen."""
+
+    def __init__(self, mode: str = "image", qr_scale: float = 0.75):
+        self.mode = mode
+        self.scale = min(1.0, max(0.3, float(qr_scale)))
+        self.window_name = "AirQR Optical Transfer"
+        self.screen_width, self.screen_height = _get_screen_size()
+        self._window_inited = False
+
+    def _init_window(self, width: int, height: int):
+        cv2 = _need("cv2")
+        if not self._window_inited:
+            cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
+            try:
+                cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
+            except Exception:
+                pass
+            self._window_inited = True
+        x = max(0, (self.screen_width - width) // 2)
+        y = max(0, (self.screen_height - height) // 2)
+        try:
+            cv2.moveWindow(self.window_name, x, y)
+        except Exception:
+            pass
+
+    def show(self, frame_bytes: bytes, caption: str = ""):
+        from core.optical import GRID_COLS, GRID_ROWS, bytes_to_grid
+
+        grid = bytes_to_grid(frame_bytes)
+        if self.mode != "image":
+            os.system("cls" if os.name == "nt" else "clear")
+            if caption:
+                print(caption)
+            for row in grid:
+                print("".join("##" if bit else "  " for bit in row))
+            return
+
+        cv2 = _need("cv2")
+        np = _need("numpy")
+        arr = np.array(grid, dtype=np.uint8) * 255
+        max_w = int(self.screen_width * self.scale)
+        max_h = int(self.screen_height * self.scale)
+        scale = max(2, min(max_w // GRID_COLS, max_h // GRID_ROWS))
+        big = cv2.resize(arr, (GRID_COLS * scale, GRID_ROWS * scale),
+                         interpolation=cv2.INTER_NEAREST)
+        big = cv2.cvtColor(big, cv2.COLOR_GRAY2BGR)
+        title = f"{self.window_name} - {caption}" if caption else self.window_name
+        self._init_window(GRID_COLS * scale, GRID_ROWS * scale)
+        try:
+            cv2.setWindowTitle(self.window_name, title)
+        except Exception:
+            pass
+        cv2.imshow(self.window_name, big)
+        cv2.waitKey(1)
+
+    def close(self):
+        if self.mode != "image":
+            return
+        try:
+            cv2 = _need("cv2")
+            cv2.destroyWindow(self.window_name)
+            cv2.waitKey(1)
+        except Exception:
+            pass
+
+
 class QRScanner:
     def __init__(self, camera_id: int = 0):
         self.camera_id = camera_id

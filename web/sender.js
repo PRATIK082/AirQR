@@ -104,13 +104,14 @@ async function startSend() {
     const u8 = new Uint8Array(buf);
     const chunks = chunkBytes(u8, chunkSize);
     const shaBuf = await crypto.subtle.digest('SHA-256', u8);
-    const shaHex = Array.from(new Uint8Array(shaBuf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+    const shaHex = bytesToHex(new Uint8Array(shaBuf));
     fileObjs.push({ name: file.name, size: file.size, mime: file.type || 'application/octet-stream',
       chunks: chunks.length, compressedSize: u8.length, mtime: Math.floor(file.lastModified/1000),
       sha256: shaHex, data: chunks });
   }
   const tidBytes = crypto.getRandomValues(new Uint8Array(8));
-  const transferId = Array.from(tidBytes).map(b=>b.toString(16).padStart(2,'0')).join('');
+  const transferId = bytesToHex(tidBytes);
+  if (!sending) return;
   const manifestBytes = await buildManifestBytes(transferId, fileObjs, chunkSize);
   const manifestChunks = chunkBytes(manifestBytes, chunkSize);
   const packets = [];
@@ -158,15 +159,25 @@ document.getElementById('chunkSize').addEventListener('input', updateSendPreview
 document.getElementById('frameInterval').addEventListener('input', updateSendPreview);
 
 // tab switching
-document.getElementById('tabRecv').addEventListener('click', () => {
-  document.getElementById('recvPanel').style.display = '';
-  document.getElementById('sendPanel').style.display = 'none';
-  document.getElementById('tabRecv').classList.add('active');
-  document.getElementById('tabSend').classList.remove('active');
-});
-document.getElementById('tabSend').addEventListener('click', () => {
-  document.getElementById('recvPanel').style.display = 'none';
-  document.getElementById('sendPanel').style.display = '';
-  document.getElementById('tabSend').classList.add('active');
-  document.getElementById('tabRecv').classList.remove('active');
-});
+const TAB_PANELS = {
+  recv: { tab: 'tabRecv', panel: 'recvPanel' },
+  optical: { tab: 'tabOptical', panel: 'opticalPanel' },
+  send: { tab: 'tabSend', panel: 'sendPanel' }
+};
+
+function showTab(name) {
+  if (!TAB_PANELS[name]) return;
+  for (const [key, cfg] of Object.entries(TAB_PANELS)) {
+    document.getElementById(cfg.panel).style.display = (key === name) ? '' : 'none';
+    document.getElementById(cfg.tab).classList.toggle('active', key === name);
+  }
+  // Stop any camera or sender running in the panel being left.
+  if (name !== 'recv' && typeof window.stopReceiver === 'function') window.stopReceiver();
+  if (name !== 'optical' && typeof window.stopOpticalCamera === 'function') window.stopOpticalCamera();
+  if (name !== 'send') sending = false;
+}
+
+for (const [key, cfg] of Object.entries(TAB_PANELS)) {
+  const tab = document.getElementById(cfg.tab);
+  if (tab) tab.addEventListener('click', () => showTab(key));
+}

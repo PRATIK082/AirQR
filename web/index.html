@@ -7,10 +7,11 @@
   <link rel="manifest" href="manifest.json" />
   <style>
     body { font-family: system-ui, sans-serif; margin: 0; padding: 1.5rem; background: #0b0d12; color: #e8ecf2; }
-    .card { max-width: 760px; margin: auto; padding: 1.5rem; border-radius: 16px; background: #151922; }
+    .card { max-width: 860px; margin: auto; padding: 1.5rem; border-radius: 16px; background: #151922; }
     button, input[type=file] { padding: 0.7rem 1rem; border-radius: 10px; border: none; background: #4f8cff; color: white; font-size: 1rem; cursor: pointer; margin: 0.3rem; }
     .note { opacity: 0.7; font-size: 0.85rem; margin-top: 1rem; }
     #qr { margin-top: 1rem; display: flex; justify-content: center; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.25rem; }
     .tabs button { background: #2a2f3a; }
     .tabs button.active { background: #4f8cff; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.8rem 0; }
@@ -19,13 +20,55 @@
     #sendStats, #recvStats { font-family: monospace; font-size: 0.85rem; background: #0b0d12; padding: 0.8rem; border-radius: 10px; margin-top: 0.6rem; white-space: pre-wrap; }
     .bar { height: 10px; background: #2a2f3a; border-radius: 6px; overflow: hidden; margin-top: 0.5rem; }
     .bar > div { height: 100%; background: #4f8cff; width: 0%; }
+
+    /* Optical receiver (OptiTransfer v1) — scoped to #opticalPanel */
+    #opticalPanel { color-scheme: dark; --opt-panel:#182632; --opt-panel2:#203240; --opt-muted:#a9bac5; --opt-cyan:#67e8f9; --opt-green:#86efac; --opt-amber:#fcd34d; --opt-red:#fca5a5; color: #eef5f8; }
+    #opticalPanel * { box-sizing: border-box; }
+    #opticalPanel h2 { margin: 0 0 8px; font-size: 17px; }
+    #opticalPanel p { margin: 7px 0; }
+    #opticalPanel .sub { color: var(--opt-muted); margin-top: 3px; margin-bottom: 10px; }
+    #opticalPanel .panel { background: var(--opt-panel); border: 1px solid #314756; border-radius: 14px; padding: 14px; margin-top: 13px; }
+    #opticalPanel .notice { padding: 11px 12px; border-radius: 10px; background: #243747; color: #e5f3fa; border: 1px solid #476174; margin-top: 12px; }
+    #opticalPanel .notice.warn { background: #3a321d; border-color: #76602a; color: #ffedb1; }
+    #opticalPanel .notice.error { background: #3c2228; border-color: #7b3b47; color: #ffd8dc; }
+    #opticalPanel .notice.good { background: #193629; border-color: #326a4f; color: #d4ffe3; }
+    #opticalPanel .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    #opticalPanel button { appearance: none; border: 1px solid #456071; border-radius: 9px; padding: 10px 13px; min-height: 42px; margin: 0; background: #263c4a; color: #eef5f8; font: 600 14px system-ui, sans-serif; }
+    #opticalPanel button.primary { background: #075b70; border-color: #13839b; }
+    #opticalPanel button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #opticalPanel .camera-stage { position: relative; width: 100%; max-height: 68vh; aspect-ratio: 4/3; margin-top: 10px; overflow: hidden; background: #05090c; border: 1px solid #405867; border-radius: 10px; touch-action: manipulation; }
+    #opticalPanel video, #opticalPanel canvas#opt-overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+    #opticalPanel video { background: #05090c; }
+    #opticalPanel canvas#opt-overlay { z-index: 2; touch-action: manipulation; }
+    #opticalPanel .hint { color: var(--opt-muted); font-size: 13px; }
+    #opticalPanel .row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    #opticalPanel .value { font-variant-numeric: tabular-nums; font-weight: 700; }
+    #opticalPanel .progress { height: 12px; background: #2c3d49; border-radius: 999px; overflow: hidden; margin: 9px 0 5px; }
+    #opticalPanel .progress > div { height: 100%; width: 0; background: #36c785; transition: width 0.15s linear; }
+    #opticalPanel .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+    #opticalPanel textarea { display: block; width: 100%; min-height: 76px; resize: vertical; color: #f2f7fa; background: #0f1a22; border: 1px solid #425967; border-radius: 8px; padding: 9px; font: 13px/1.5 ui-monospace, monospace; }
+    #opticalPanel .small { font-size: 12px; color: var(--opt-muted); }
+    #opticalPanel .scan-pill { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #3c5968; border-radius: 999px; padding: 5px 10px; margin-top: 8px; background: #132630; color: #c8f6ff; font-size: 12px; }
+    #opticalPanel .scan-dot { width: 8px; height: 8px; border-radius: 50%; background: #fbbf24; box-shadow: 0 0 0 3px #fbbf2422; }
+    #opticalPanel .scan-dot.live { background: #4ade80; box-shadow: 0 0 0 3px #4ade8022; }
+    #opticalPanel .hidden { display: none !important; }
+    #opticalPanel .good-text { color: var(--opt-green); }
+    #opticalPanel .warn-text { color: var(--opt-amber); }
+    #opticalPanel .error-text { color: var(--opt-red); }
+    #opticalPanel details { margin-top: 10px; color: var(--opt-muted); }
+    #opticalPanel summary { cursor: pointer; color: #c8d7df; }
+    @media (max-width: 520px) {
+      #opticalPanel .panel { padding: 11px; }
+      #opticalPanel button { flex: 1 1 auto; }
+    }
   </style>
 </head>
 <body>
   <div class="card">
     <h1>AirQR Web (PC + Mobile)</h1>
     <div class="tabs">
-      <button id="tabRecv" class="active">Receive</button>
+      <button id="tabRecv" class="active">Receive (QR)</button>
+      <button id="tabOptical">Optical (screen)</button>
       <button id="tabSend">Send</button>
     </div>
 
@@ -36,6 +79,69 @@
       <p id="status" style="margin-top:1rem;font-family:monospace;">Idle</p>
       <div id="recvStats">No transfer yet.</div>
       <div class="bar"><div id="recvBar"></div></div>
+    </div>
+
+    <div id="opticalPanel" style="display:none;">
+      <div class="sub">Optical file receiver (OptiTransfer v1) · PC optical sender → mobile camera</div>
+
+      <div id="opt-secureNotice" class="notice warn">
+        Camera access requires HTTPS (for example, GitHub Pages) or another browser-approved secure context. No file data is sent over the internet; transfer is through the PC screen and phone camera.
+      </div>
+
+      <section class="panel">
+        <h2>1. Camera and alignment</h2>
+        <p class="hint">Open this page in Safari or Chrome, allow camera access, and point the rear camera at the entire frame shown by the PC optical sender. Tap its four corners once. The receiver then scans continuously, waits for two matching CRC-valid reads, and tracks small camera movements automatically.</p>
+        <div class="buttons">
+          <button id="opt-startCamera" class="primary">Start camera</button>
+          <button id="opt-stopCamera" disabled>Stop camera</button>
+          <button id="opt-resetCalibration" disabled>Reset alignment</button>
+        </div>
+        <div id="opt-cameraStatus" class="notice">Camera is stopped.</div>
+        <div class="camera-stage" id="opt-cameraStage">
+          <video id="opt-video" autoplay muted playsinline></video>
+          <canvas id="opt-overlay"></canvas>
+        </div>
+        <p id="opt-calibrationHint" class="hint">Tap the four frame corners in order: 1 top-left, 2 top-right, 3 bottom-right, 4 bottom-left. Small hand movements are auto-corrected; keep the full frame visible.</p>
+        <div class="scan-pill"><span id="opt-scanDot" class="scan-dot"></span><span id="opt-scanState">Scanner idle</span></div>
+      </section>
+
+      <section class="panel">
+        <h2>2. Transfer status</h2>
+        <div id="opt-transferStatus" class="notice">Waiting for optical frames. Start the camera and complete alignment.</div>
+        <div id="opt-fileInfo" class="small">No transfer metadata received yet.</div>
+        <div class="progress"><div id="opt-progressBar"></div></div>
+        <div class="row"><span class="small">Chunks received</span><span id="opt-progressText" class="value">0 / 0</span></div>
+        <div id="opt-roundInfo" class="small">No END marker received yet.</div>
+        <div id="opt-integrityStatus" class="small"></div>
+        <div id="opt-saveArea" class="buttons hidden">
+          <button id="opt-saveFile" class="primary">Save / Share received file</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>3. Missing chunks</h2>
+        <p class="hint">After the PC displays END, enter these numbers or ranges in the PC sender's “Missing chunks” field and choose “Resend Selected”. Example: <span class="mono">4,6,9-12</span>.</p>
+        <div id="opt-missingCount" class="warn-text">Missing list not available yet.</div>
+        <textarea id="opt-missingList" readonly placeholder="Missing chunk numbers will appear here."></textarea>
+        <div class="buttons"><button id="opt-copyMissing" disabled>Copy missing list</button></div>
+      </section>
+
+      <section class="panel">
+        <h2>Transfer notes</h2>
+        <p class="hint">Keep the PC sender running until the mobile reports successful SHA-256 verification. Each END closes one transmission round only. Use another resend round for missing chunks; choose Finish Transfer on the PC only after verification. If END itself was missed, enter <span class="mono">check</span> on the PC sender to transmit META + END again without resending data.</p>
+        <p class="small">Frames are checked with CRC32. The reconstructed file is checked with SHA-256 before the save button is enabled. Received chunks are kept in browser storage when available, so a page refresh can resume when the same transfer is sent again.</p>
+        <details>
+          <summary>Camera permission troubleshooting</summary>
+          <ul>
+            <li>Use Safari on iPhone or Chrome on Android, not an in-app preview browser.</li>
+            <li>Allow Camera permission for the browser and reload this page.</li>
+            <li>Some mobile browsers block camera access from <span class="mono">file://</span> pages. If the browser reports an insecure context or does not expose <span class="mono">getUserMedia()</span>, serve this page over HTTPS or use the AirQR server / GitHub Pages.</li>
+            <li>Clean the camera lens, increase PC brightness, avoid glare, and keep the whole glow frame visible. The receiver scans repeatedly and only stores frames that pass CRC twice in a row.</li>
+            <li>The receiver automatically tracks small camera movements using the four corner markers. If the frame leaves the camera view or tracking is lost, bring the whole frame back into view and use Reset alignment to tap the four corners again.</li>
+          </ul>
+        </details>
+        <div id="opt-storageNotice" class="small"></div>
+      </section>
     </div>
 
     <div id="sendPanel" style="display:none;">
@@ -62,12 +168,14 @@
       <div class="bar"><div id="sendBar"></div></div>
     </div>
 
-    <p class="note">Install: browser menu → Add to Home screen. Works offline after first load. Web uses uncompressed transfers for compatibility. For full-speed native scanning, use the Android/iOS apps in <code>mobile/</code>.</p>
+    <p class="note">Install: browser menu → Add to Home screen. Works offline after first load. QR mode uses uncompressed transfers for compatibility; Optical mode uses the OptiTransfer v1 screen-to-camera grid protocol. For full-speed native QR scanning, use the Android/iOS apps in <code>mobile/</code>.</p>
   </div>
   <script src="qrcode.min.js"></script>
   <script src="jsQR.js"></script>
+  <script src="common.js"></script>
   <script src="app.js"></script>
   <script src="receiver.js"></script>
   <script src="sender.js"></script>
+  <script src="optical.js"></script>
 </body>
 </html>
