@@ -17,7 +17,7 @@ raw payload bytes:
 | 0 | 2 | magic | `AQ` (`0x41 0x51`) |
 | 2 | 1 | version | `1` |
 | 3 | 8 | transfer_id | random 8 bytes |
-| 11 | 4 | file_id | uint32 LE; `0xFFFFFFFF` for manifest packets |
+| 11 | 4 | file_id | uint32 LE; data/parity packets use the manifest file order (0-based); `0xFFFFFFFF` only for manifest packets; DONE uses 0 |
 | 15 | 4 | total_chunks | uint32 LE |
 | 19 | 4 | chunk_index | uint32 LE (0-based) |
 | 23 | 2 | payload_len | uint16 LE |
@@ -41,6 +41,8 @@ The manifest is chunked and transmitted first in packets with `MANIFEST` flag an
 - per file: name (uint16 + UTF-8), size (uint64), compressed_size (uint64), SHA-256 (32 raw
   bytes), MIME (uint16 + UTF-8), chunk count (uint32), compression method (uint8), encrypted
   flag (uint8), reserved (uint8), mtime (uint64), order (uint32)
+
+Data and parity packets must use the same `file_id` as the manifest file's `order` field (0-based, `0..N-1`).
 
 ### Data, integrity, encryption, FEC
 

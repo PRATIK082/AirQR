@@ -56,6 +56,8 @@ All notable changes to AirQR are documented in this file.
   `pyproject.toml` packaging metadata.
 
 ### Fixed
+- Use 0-based file IDs for data/parity packets so every receiver maps chunks to the correct manifest file (previously web/Android receivers stayed at 0 chunks).
+- Resize QR windows to the rendered code and stop sending cleanly when the sender window is closed instead of reopening it.
 - Optical sender now draws the cyan calibration frame expected by the web receiver and gives clear fallback guidance when normal ACK mode cannot open a PC webcam.
 - Receiver output path traversal is now prevented by `safe_output_path()` real-path checks;
   files outside the destination directory are rejected.

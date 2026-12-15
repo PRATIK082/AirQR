@@ -27,8 +27,12 @@ def _get_screen_size():
             return 1920, 1080
 
 
+class DisplayClosed(Exception):
+    """Raised when the user closes a display window."""
+
+
 class QRDisplay:
-    def __init__(self, mode: str = "image", qr_scale: float = 0.75, qr_height_scale: float = 0.80):
+    def __init__(self, mode: str = "image", qr_scale: float = 0.90, qr_height_scale: float = 0.85):
         self.mode = mode
         self.qr_scale = min(1.0, max(0.3, float(qr_scale)))
         self.qr_height_scale = min(1.0, max(0.3, float(qr_height_scale)))
@@ -36,9 +40,11 @@ class QRDisplay:
         self.screen_width, self.screen_height = _get_screen_size()
         self._window_inited = False
 
-    def _init_window(self):
-        if self.mode == "image" and not self._window_inited:
-            cv2 = _need("cv2")
+    def _init_window(self, width: int | None = None, height: int | None = None):
+        if self.mode != "image":
+            return
+        cv2 = _need("cv2")
+        if not self._window_inited:
             cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
             try:
                 cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
@@ -48,8 +54,27 @@ class QRDisplay:
             y = max(0, (self.screen_height - 600) // 3)
             cv2.moveWindow(self.window_name, x, y)
             self._window_inited = True
+        if width and height:
+            try:
+                cv2.resizeWindow(self.window_name, int(width), int(height))
+            except Exception:
+                pass
+
+    def is_open(self) -> bool:
+        if self.mode != "image" or not self._window_inited:
+            return True
+        try:
+            cv2 = _need("cv2")
+            return cv2.getWindowProperty(self.window_name, cv2.WND_PROP_VISIBLE) >= 1
+        except Exception:
+            return False
+
+    def _check_open(self):
+        if self.mode == "image" and self._window_inited and not self.is_open():
+            raise DisplayClosed("Display window was closed")
 
     def show(self, data: str):
+        self._check_open()
         qrcode = _need("qrcode")
         qr = qrcode.QRCode(
             version=None,
@@ -76,9 +101,11 @@ class QRDisplay:
             if scale != 1:
                 arr = cv2.resize(arr, (w * scale, h * scale), interpolation=cv2.INTER_NEAREST)
 
-            self._init_window()
+            self._init_window(arr.shape[1], arr.shape[0])
             cv2.imshow(self.window_name, arr)
             cv2.waitKey(1)
+            if not self.is_open():
+                raise DisplayClosed("Display window was closed")
         else:
             os.system("cls" if os.name == "nt" else "clear")
             mod = qr.modules
@@ -97,9 +124,10 @@ class QRDisplay:
         if self.mode == "image":
             cv2 = _need("cv2")
             np = _need("numpy")
-            self._init_window()
+            self._check_open()
             cw = int(self.screen_width * 0.80)
             ch = int(self.screen_height * 0.60)
+            self._init_window(cw, ch)
             canvas = np.ones((ch, cw, 3), dtype=np.uint8) * 255
 
             lines = text.split("\n")
@@ -127,6 +155,8 @@ class QRDisplay:
 
             cv2.imshow(self.window_name, canvas)
             cv2.waitKey(1)
+            if not self.is_open():
+                raise DisplayClosed("Display window was closed")
         else:
             os.system("cls" if os.name == "nt" else "clear")
             print(text)
@@ -138,7 +168,11 @@ class QRDisplay:
                 cv2.destroyWindow(self.window_name)
             except Exception:
                 pass
-            cv2.waitKey(1)
+            try:
+                cv2.waitKey(1)
+            except Exception:
+                pass
+            self._window_inited = False
 
 
 class OpticalDisplay:
