@@ -127,8 +127,8 @@
     sampleIndices = null;
     drawCalibrationOverlay();
     resetCalibrationButton.disabled = !stream;
-    el("opt-calibrationHint").textContent = "Tap the four cyan-frame corners in order: 1 top-left, 2 top-right, 3 bottom-right, 4 bottom-left.";
-    setNotice(cameraStatus, stream ? "Camera running. Tap the four frame corners to align." : "Camera is stopped.");
+    el("opt-calibrationHint").textContent = "Tap the four corners of the cyan frame around the grid in order: 1 top-left, 2 top-right, 3 bottom-right, 4 bottom-left.";
+    setNotice(cameraStatus, stream ? "Camera running. Tap the four cyan-frame corners to align." : "Camera is stopped.");
   }
 
   function cross(a, b, c) {

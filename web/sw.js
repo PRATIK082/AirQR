@@ -1,5 +1,6 @@
-const CACHE = 'airqr-web-v2';
+const CACHE = 'airqr-web-v3';
 const ASSETS = [
+  './privacy.html',
   './index.html',
   './app.js',
   './common.js',

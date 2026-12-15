@@ -72,7 +72,7 @@ Open on phone → **Add to Home screen**. Use **Receive (QR)**, **Optical (scree
 ![Sender](docs/demo/sender.png) ![Receiver](docs/demo/receiver.png)
 
 ## Docs
-- [Usage](docs/usage.md) · [Protocol](docs/protocol.md) · [Architecture](docs/architecture.md) · [Mobile Guide](docs/mobile.md) · [Troubleshooting](docs/troubleshooting.md) · [Install](docs/install.md) · [Competitive Research](docs/competitive_research.md) · [Changelog](CHANGELOG.md)
+- [Usage](docs/usage.md) · [Protocol](docs/protocol.md) · [Architecture](docs/architecture.md) · [Mobile Guide](docs/mobile.md) · [Troubleshooting](docs/troubleshooting.md) · [Install](docs/install.md) · [Testing](docs/TESTING.md) · [Play Store](docs/PLAY_STORE.md) · [Privacy](docs/privacy.md) · [Competitive Research](docs/competitive_research.md) · [Changelog](CHANGELOG.md)
 
 ## Requirements
-Python 3.10+, optional webcam. See [install.md](docs/install.md). Status: v1.1 (Python CLI + web PWA + native Android/iOS apps + optical grid mode).
+Python 3.10+, optional webcam. See [install.md](docs/install.md). Status: v1.1.0 (Python CLI + web PWA + native Android/iOS apps + optical grid mode).

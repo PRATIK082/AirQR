@@ -184,17 +184,33 @@ class OpticalDisplay:
         arr = np.array(grid, dtype=np.uint8) * 255
         max_w = int(self.screen_width * self.scale)
         max_h = int(self.screen_height * self.scale)
-        scale = max(2, min(max_w // GRID_COLS, max_h // GRID_ROWS))
-        big = cv2.resize(arr, (GRID_COLS * scale, GRID_ROWS * scale),
-                         interpolation=cv2.INTER_NEAREST)
+        caption_h = 34 if caption else 0
+        pad = 14
+        scale = max(2, min((max_w - 2 * pad) // GRID_COLS,
+                           (max_h - caption_h - 2 * pad) // GRID_ROWS))
+        grid_w, grid_h = GRID_COLS * scale, GRID_ROWS * scale
+        big = cv2.resize(arr, (grid_w, grid_h), interpolation=cv2.INTER_NEAREST)
         big = cv2.cvtColor(big, cv2.COLOR_GRAY2BGR)
+        canvas = np.zeros((grid_h + caption_h + 2 * pad,
+                           grid_w + 2 * pad, 3), dtype=np.uint8)
+        canvas[:] = (16, 18, 24)  # dark slate background (BGR)
+        top = caption_h + pad
+        canvas[top:top + grid_h, pad:pad + grid_w] = big
+        # Bright cyan frame around the grid for the receiver's 4-corner alignment.
+        cv2.rectangle(canvas, (pad - 4, top - 4),
+                      (pad + grid_w + 3, top + grid_h + 3),
+                      (255, 255, 0), 4)
+        if caption:
+            cv2.putText(canvas, caption, (pad, 24),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                        (235, 245, 250), 1, cv2.LINE_AA)
         title = f"{self.window_name} - {caption}" if caption else self.window_name
-        self._init_window(GRID_COLS * scale, GRID_ROWS * scale)
+        self._init_window(grid_w + 2 * pad, grid_h + caption_h + 2 * pad)
         try:
             cv2.setWindowTitle(self.window_name, title)
         except Exception:
             pass
-        cv2.imshow(self.window_name, big)
+        cv2.imshow(self.window_name, canvas)
         cv2.waitKey(1)
 
     def close(self):

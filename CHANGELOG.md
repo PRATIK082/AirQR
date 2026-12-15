@@ -2,9 +2,11 @@
 
 All notable changes to AirQR are documented in this file.
 
-## [Unreleased] — 2026-12-14
+## [Unreleased] — 2026-12-15
 
 ### Added
+- Android Play Store release prep: adaptive + monochrome + legacy launcher icons for all densities, 512x512 Play icon, 1024x500 feature graphic, versionCode 2 / versionName 1.1.0, signed release AAB, and an upload-keystore workflow kept out of Git.
+- Run/test matrix (`docs/TESTING.md`), Play Console checklist (`docs/PLAY_STORE.md`), and a self-contained web privacy policy (`web/privacy.html`).
 - **Optical grid transfer mode (OTF1 / OptiTransfer protocol)** for screen-to-camera transfers:
   - Pure-Python protocol codec in `core/optical.py` (96×64 optical grid, 750-byte frames,
     36-byte big-endian header, CRC32 per frame, META/DATA/END/FINISH frame types, asymmetric
@@ -26,6 +28,8 @@ All notable changes to AirQR are documented in this file.
 - `CHANGELOG.md` and refreshed protocol/architecture/mobile documentation.
 
 ### Changed
+- Android now targets and compiles against API 36 (Android 16), uses edge-to-edge safe insets, and ships 16 KB-page-aligned native libraries (CameraX 1.4.2, ML Kit 17.3.0).
+- Web service worker cache bumped to v3 and includes the privacy policy page.
 - Web receiver (`web/receiver.js`) rewritten as a single clean implementation: removed duplicate
   handler override/global state hacks, now stops camera tracks cleanly, verifies SHA-256 with
   Web Crypto, and reports compressed/encrypted transfers clearly.
@@ -52,6 +56,7 @@ All notable changes to AirQR are documented in this file.
   `pyproject.toml` packaging metadata.
 
 ### Fixed
+- Optical sender now draws the cyan calibration frame expected by the web receiver and gives clear fallback guidance when normal ACK mode cannot open a PC webcam.
 - Receiver output path traversal is now prevented by `safe_output_path()` real-path checks;
   files outside the destination directory are rejected.
 - Sender ACK handling no longer has an unreachable `if False` branch or duplicate ACK parser;
