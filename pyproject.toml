@@ -28,10 +28,5 @@ airqr = "main:main"
 Homepage = "https://github.com/PRATIK082/AirQR"
 
 [tool.setuptools]
-packages = ["airqr", "core", "qr"]
-py-modules = ["main", "sender", "receiver", "qr_utils", "protocol", "state", "airqr_cli"]
-
-[tool.setuptools.package-data]
-"web" = ["*"]
-"framework" = ["*"]
-"docs" = ["*"]
+packages = ["airqr", "core"]
+py-modules = ["main", "sender", "receiver", "qr_utils", "airqr_cli"]

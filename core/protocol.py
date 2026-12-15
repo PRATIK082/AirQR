@@ -99,20 +99,10 @@ def make_ack(transfer_id: bytes, file_id: int, chunk_index: int, status: int = 0
              missing: list = None) -> Packet:
     """status: 0=ok, 1=nak(missing list in payload)."""
     if missing:
-        import struct as s
-        payload = s.pack("<" + "I" * len(missing), *missing)
-        flags = FLAG_ACK | FLAG_PARITY if False else FLAG_ACK
+        payload = bytes([1]) + struct.pack(f"<I{len(missing)}I", len(missing), *missing)
     else:
         payload = bytes([status])
-    flags = FLAG_ACK
-    if status == 1:
-        flags |= 0  # nak indicated by payload[0]==1 when no list
-    # encode missing list marker: if missing provided, payload starts with 0x01 then indices
-    if missing:
-        payload = bytes([1]) + struct.pack("<I", len(missing)) + struct.pack("<" + "I" * len(missing), *missing)
-    else:
-        payload = bytes([status])
-    return Packet(transfer_id, file_id, 0, chunk_index, payload, flags)
+    return Packet(transfer_id, file_id, 0, chunk_index, payload, FLAG_ACK)
 
 
 def parse_ack(pkt: Packet):
@@ -126,12 +116,11 @@ def parse_ack(pkt: Packet):
         return pkt.chunk_index, True, []
     if pl[0] == 1:
         # nak with missing list
-        import struct as s
         if len(pl) >= 5:
-            count = s.unpack("<I", pl[1:5])[0]
-            offs = 5
-            missing = list(s.unpack("<" + "I" * count, pl[offs:offs + 4 * count]))
-            return pkt.chunk_index, False, missing
+            count = struct.unpack_from("<I", pl, 1)[0]
+            if count <= (len(pl) - 5) // 4:
+                missing = list(struct.unpack_from(f"<{count}I", pl, 5))
+                return pkt.chunk_index, False, missing
         return pkt.chunk_index, False, []
     # simple nak
     return pkt.chunk_index, False, []

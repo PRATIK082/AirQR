@@ -2,24 +2,22 @@
 import os
 import sys
 import time
-import struct
 import argparse
 import getpass
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from core import protocol as P
 from core.protocol import (Packet, FLAG_COMPRESSED, FLAG_ENCRYPTED, FLAG_FINAL,
                            FLAG_MANIFEST, FLAG_DONE, FLAG_PARITY, FLAG_ACK,
-                           make_ack, parse_ack)
+                           parse_ack)
 from core.manifest import collect_files, build_manifest, guess_mime
-from core.compression import should_compress, compress
-from core.crypto import derive_key, encrypt, make_nonce
 from core.chunker import chunk_bytes
-from core.integrity import sha256_file, sha256_bytes
-from core.recovery import rs_encode_chunks
-from core.adaptive import choose_chunk_size, choose_ec
-from qr_utils import QRDisplay, QRScanner
+from core.integrity import sha256_file
+from core.adaptive import choose_chunk_size
+
+# NOTE: heavy optional deps (zstandard, argon2/cryptography, reedsolo, cv2)
+# are imported lazily so `airqr send --web --broadcast --help` works
+# without full `pip install .`. Mobile path only needs opencv+qrcode.
 
 MAX_RETRIES = 3
 ACK_TIMEOUT = 2.0
@@ -36,7 +34,9 @@ def is_ack_transfer(s, transfer_id):
         return False
 
 
-def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, web_mode=False, broadcast=False):
+def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, web_mode=False, broadcast=False,
+                  chunk_size_override=0, parity_override=None, frame_interval=1.2, manifest_chunk=800,
+                  qr_scale=0.75):
     files = collect_files(source)
     if not files:
         print("No files found.")
@@ -49,12 +49,26 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
     for f in files:
         raw = open(f["path"], "rb").read()
         f["mime"] = guess_mime(f["path"])
-        comp = False if web_mode else should_compress(f["path"], f["mime"])
+        if web_mode:
+            comp = False
+        else:
+            try:
+                from core.compression import should_compress, compress
+            except ModuleNotFoundError as e:
+                print(f"Missing dependency for compression: {e.name}.")
+                print("Install all features with:  pip install .   (or pip install -r requirements.txt)")
+                print("Or use web-compatible mobile mode which needs no extra deps:")
+                print("  airqr send ./folder --web --broadcast")
+                return
+            comp = should_compress(f["path"], f["mime"])
         if comp:
             data = compress(raw)
         else:
             data = raw
-        chunk_size = choose_chunk_size(len(raw), f["mime"])
+        if chunk_size_override and chunk_size_override > 0:
+            chunk_size = int(chunk_size_override)
+        else:
+            chunk_size = choose_chunk_size(len(raw), f["mime"])
         chunks = chunk_bytes(data, chunk_size)
         file_plain_chunks.append(chunks)
         file_compressed.append(comp)
@@ -70,17 +84,37 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
         passphrase = None
     encrypted = (not web_mode) and bool(passphrase)
     salt = transfer_id if encrypted else b"\x00" * 16
-    key = derive_key(passphrase, salt) if encrypted else None
-    parity_count = 0 if web_mode else PARITY_COUNT
+    if encrypted:
+        try:
+            from core.crypto import derive_key
+        except ModuleNotFoundError as e:
+            print(f"Missing dependency for encryption: {e.name}.")
+            print("Install with: pip install .   (needs argon2-cffi + cryptography)")
+            return
+        key = derive_key(passphrase, salt)
+    else:
+        key = None
+    if parity_override is not None:
+        parity_count = int(parity_override)
+    else:
+        parity_count = 0 if web_mode else PARITY_COUNT
+    if parity_count > 0:
+        try:
+            from core.recovery import rs_encode_chunks
+        except ModuleNotFoundError as e:
+            print(f"Missing dependency for FEC: {e.name}. Install with: pip install .")
+            print("Falling back to parity=0 (no FEC).")
+            parity_count = 0
+            rs_encode_chunks = None
+    else:
+        rs_encode_chunks = None
 
     sha256s = [sha256_file(f["path"]) for f in files]
     comp_methods = [1 if c else 0 for c in file_compressed]
-    manifest_bytes = build_manifest(transfer_id, file_meta, sha256s,
-                                   comp_methods, encrypted, salt, parity_count,
-                                   choose_chunk_size(0, ""), "AirQR Sender")
-    # fix chunk_size in manifest: use per-file? manifest expects single chunk_size. Use 900.
-    # rebuild with a representative chunk size
-    chunk_size_global = 900
+    if chunk_size_override and chunk_size_override > 0:
+        chunk_size_global = int(chunk_size_override)
+    else:
+        chunk_size_global = 900
     manifest_bytes = build_manifest(transfer_id, file_meta, sha256s,
                                    comp_methods, encrypted, salt, parity_count,
                                    chunk_size_global, "AirQR Sender")
@@ -90,10 +124,29 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
     print("Position receiver camera, then press ENTER to start.")
     input()
 
-    display = QRDisplay(display_mode)
+    display = None
+    try:
+        from qr_utils import QRDisplay, QRScanner
+        # Pre-check per-mode deps so error names the real package:
+        # ascii needs only qrcode; image needs qrcode+cv2+numpy+PIL.
+        __import__("qrcode")
+        if display_mode == "image":
+            __import__("cv2")
+            __import__("numpy")
+    except ModuleNotFoundError as e:
+        print(f"Missing dependency for display/camera: {e.name}.")
+        if display_mode == "image":
+            print("Install with: py -m pip install opencv-python \"qrcode[pil]\" Pillow numpy")
+            print("Or test without camera window: add --display ascii (needs only qrcode).")
+        else:
+            print("Install with: py -m pip install \"qrcode[pil]\" Pillow")
+        return
+    display = QRDisplay(display_mode, qr_scale=qr_scale)
+    if encrypted:
+        from core.crypto import encrypt, make_nonce
     if broadcast:
         try:
-            mchunks = chunk_bytes(manifest_bytes, MANIFEST_CHUNK)
+            mchunks = chunk_bytes(manifest_bytes, manifest_chunk)
             bpkts = []
             for i, mc in enumerate(mchunks):
                 bpkts.append(Packet(transfer_id, 0xFFFFFFFF, len(mchunks), i, mc, FLAG_MANIFEST))
@@ -134,10 +187,12 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
                     bpkts.append(file_packets_local[fid][ci])
             bpkts.append(Packet(transfer_id, 0, 0, 0, b"", FLAG_DONE))
             print("Broadcast mode: streaming packets. Press Ctrl+C to stop.")
+            print(f"Params: chunk_size={chunk_size_global} parity={parity_count} "
+                  f"frame_interval={frame_interval}s manifest_chunk={manifest_chunk} qr_scale={qr_scale}")
             while True:
                 for pkt in bpkts:
                     display.show(pkt.to_qr())
-                    time.sleep(1.2)
+                    time.sleep(frame_interval)
         except KeyboardInterrupt:
             print("\nStopped.")
         finally:
@@ -149,9 +204,11 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
 
     try:
         # Send manifest
-        mchunks = chunk_bytes(manifest_bytes, MANIFEST_CHUNK)
+        mchunks = chunk_bytes(manifest_bytes, manifest_chunk)
         mtotal = len(mchunks)
         print(f"Sending manifest ({mtotal} chunks)...")
+        print(f"Params: chunk_size={chunk_size_global} parity={parity_count} "
+              f"manifest_chunk={manifest_chunk}")
         for i, mc in enumerate(mchunks):
             pkt = Packet(transfer_id, 0xFFFFFFFF, mtotal, i, mc, FLAG_MANIFEST)
             ok = _send_with_ack(pkt, display, scanner, transfer_id)
@@ -215,17 +272,19 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
                 ap = Packet.from_qr(raw)
             except Exception:
                 break
-            ok, missing = parse_ack(ap)[:2] if False else (None, None)
-            _ok, _missing = _parse_ack_simple(ap)
-            if _missing is None or not _missing:
+            parsed = parse_ack(ap)
+            if parsed is None:
+                continue
+            _chunk_index, ok, missing = parsed
+            if ok or not missing:
                 print("Receiver reports complete.")
                 break
             fid = ap.file_id
             if fid not in file_packets:
                 continue
             pkts, dc, pc = file_packets[fid]
-            print(f"Retransmitting {len(_missing)} chunks for file {fid}")
-            for mi in _missing:
+            print(f"Retransmitting {len(missing)} chunks for file {fid}")
+            for mi in missing:
                 if mi in pkts:
                     _send_with_ack(pkts[mi], display, scanner, transfer_id)
 
@@ -235,22 +294,87 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
         display.close()
 
 
-def _parse_ack_simple(ap):
-    # returns (ok_bool, missing_list)
-    pl = ap.payload
-    if not pl:
-        return True, []
-    if pl[0] == 0:
-        return True, []
-    if pl[0] == 1:
-        import struct as s
-        if len(pl) >= 5:
-            count = s.unpack("<I", pl[1:5])[0]
-            offs = 5
-            missing = list(s.unpack("<" + "I" * count, pl[offs:offs + 4 * count]))
-            return False, missing
-        return False, []
-    return False, []
+def send_optical(source, display_mode="image", frame_interval=1.2, qr_scale=0.75):
+    """Send one file with the OptiTransfer optical-grid protocol (screen -> camera)."""
+    from core import optical
+
+    if os.path.isdir(source):
+        print("Optical mode supports a single file, please pass a file path.")
+        return
+    if not os.path.isfile(source):
+        print(f"File not found: {source}")
+        return
+    try:
+        info = optical.prepare_optical_source(source)
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"Cannot prepare optical transfer: {exc}")
+        return
+
+    transfer_id = os.urandom(8)
+    print(f"Optical transfer ID: {transfer_id.hex()}")
+    print(f"File: {info['filename']} ({info['size']} bytes, {info['total_chunks']} chunks)")
+    print(f"SHA-256: {info['sha256']}")
+    print("Position receiver camera on the grid window, then press ENTER to start.")
+    try:
+        input()
+    except EOFError:
+        pass
+
+    if display_mode == "image":
+        try:
+            for mod in ("qrcode", "cv2", "numpy", "PIL"):
+                __import__(mod)
+        except ModuleNotFoundError as exc:
+            print(f"Missing dependency for optical display: {exc.name}. Install with: pip install .")
+            return
+    from qr_utils import OpticalDisplay
+
+    display = OpticalDisplay(display_mode, qr_scale=qr_scale)
+    round_id = 1
+    sequences = range(1, info["total_chunks"] + 1)
+    try:
+        while True:
+            try:
+                frames = optical.build_round_frames(info, transfer_id, round_id, sequences)
+            except (OSError, ValueError, RuntimeError) as exc:
+                print(f"Optical transfer aborted: {exc}")
+                break
+            for index, frame in enumerate(frames):
+                if index == 0:
+                    caption = f"round {round_id} META"
+                elif index == len(frames) - 1:
+                    caption = f"round {round_id} END"
+                else:
+                    caption = f"round {round_id} DATA {index}/{len(frames) - 2}"
+                display.show(frame, caption=caption)
+                time.sleep(max(0.05, float(frame_interval)))
+            print(f"Round {round_id} shown: META, {len(frames) - 2} DATA, END.")
+            if info["total_chunks"] == 0:
+                break
+            try:
+                answer = input(
+                    "Resend missing chunks (e.g. 4,6,9-12 or all; 'check' for META+END; Enter to finish): "
+                )
+            except EOFError:
+                answer = ""
+            if not answer.strip():
+                break
+            try:
+                sequences = optical.parse_sequence_input(answer, info["total_chunks"])
+            except ValueError as exc:
+                print(f"Invalid selection: {exc}")
+                continue
+            if round_id >= optical.MAX_ROUND_ID:
+                print("Maximum resend rounds reached.")
+                break
+            round_id += 1
+        display.show(optical.finish_frame(info, transfer_id, max(1, round_id)),
+                     caption="FINISH")
+        time.sleep(min(1.0, max(0.2, float(frame_interval))))
+    except KeyboardInterrupt:
+        print("\nStopped.")
+    finally:
+        display.close()
 
 
 def _send_with_ack(pkt, display, scanner, transfer_id):
@@ -293,12 +417,23 @@ def main():
     p_send.add_argument("--camera", type=int, default=0)
     p_send.add_argument("--web", action="store_true", help="Web-compatible: no compression/encryption/FEC")
     p_send.add_argument("--broadcast", action="store_true", help="Broadcast/loop packets without ACK (for mobile/web receivers)")
+    p_send.add_argument("--chunk-size", type=int, default=0, help="Override chunk size in bytes (0=auto, 200-2000)")
+    p_send.add_argument("--parity", type=int, default=None, help="Override parity/FEC count (0-4, default 2, 0 in --web)")
+    p_send.add_argument("--frame-interval", type=float, default=1.2, help="Broadcast frame interval in seconds (0.5-3.0)")
+    p_send.add_argument("--manifest-chunk", type=int, default=800, help="Manifest chunk size in bytes")
+    p_send.add_argument("--qr-scale", type=float, default=0.75, help="PC QR window size as fraction of screen width (0.3-1.0, default 0.75). Larger = easier for phone to scan from distance.")
+    p_send.add_argument("--optical", action="store_true", help="Send one file using the 96x64 optical-grid protocol (OptiTransfer v1); receive in web Optical tab")
     args = parser.parse_args()
+    if args.cmd == "send" and args.optical:
+        send_optical(args.source, args.display, args.frame_interval, args.qr_scale)
+        return
     passphrase = args.passphrase
     if args.encrypt and not passphrase:
         passphrase = getpass.getpass("Passphrase: ")
     if args.cmd == "send":
-        send_transfer(args.source, passphrase, args.display, args.camera, args.web, args.broadcast)
+        send_transfer(args.source, passphrase, args.display, args.camera, args.web, args.broadcast,
+                      args.chunk_size, args.parity, args.frame_interval, args.manifest_chunk,
+                      args.qr_scale)
 
 
 if __name__ == "__main__":

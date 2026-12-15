@@ -1,9 +1,13 @@
 import os
 import sys
 import time
-import cv2
-import numpy as np
-import qrcode
+
+
+def _need(mod: str):
+    try:
+        return __import__(mod)
+    except ImportError:
+        raise ModuleNotFoundError(mod)
 
 
 def _get_screen_size():
@@ -24,14 +28,17 @@ def _get_screen_size():
 
 
 class QRDisplay:
-    def __init__(self, mode: str = "image"):
+    def __init__(self, mode: str = "image", qr_scale: float = 0.75, qr_height_scale: float = 0.80):
         self.mode = mode
+        self.qr_scale = min(1.0, max(0.3, float(qr_scale)))
+        self.qr_height_scale = min(1.0, max(0.3, float(qr_height_scale)))
         self.window_name = "QR Transfer - Display"
         self.screen_width, self.screen_height = _get_screen_size()
         self._window_inited = False
 
     def _init_window(self):
         if self.mode == "image" and not self._window_inited:
+            cv2 = _need("cv2")
             cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
             try:
                 cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
@@ -43,6 +50,7 @@ class QRDisplay:
             self._window_inited = True
 
     def show(self, data: str):
+        qrcode = _need("qrcode")
         qr = qrcode.QRCode(
             version=None,
             error_correction=qrcode.constants.ERROR_CORRECT_L,
@@ -53,13 +61,15 @@ class QRDisplay:
         qr.make(fit=True)
 
         if self.mode == "image":
+            np = _need("numpy")
+            cv2 = _need("cv2")
             img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
             arr = np.array(img)
             arr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
             h, w = arr.shape[:2]
 
-            max_w = int(self.screen_width * 0.75)
-            max_h = int(self.screen_height * 0.80)
+            max_w = int(self.screen_width * self.qr_scale)
+            max_h = int(self.screen_height * self.qr_height_scale)
             scale = min(max_w / w, max_h / h)
             scale = max(2, int(scale))
 
@@ -85,6 +95,8 @@ class QRDisplay:
 
     def show_text(self, text: str):
         if self.mode == "image":
+            cv2 = _need("cv2")
+            np = _need("numpy")
             self._init_window()
             cw = int(self.screen_width * 0.80)
             ch = int(self.screen_height * 0.60)
@@ -122,10 +134,78 @@ class QRDisplay:
     def close(self):
         if self.mode == "image":
             try:
+                cv2 = _need("cv2")
                 cv2.destroyWindow(self.window_name)
             except Exception:
                 pass
             cv2.waitKey(1)
+
+
+class OpticalDisplay:
+    """Render 96x64 optical-grid frames (OptiTransfer protocol) on screen."""
+
+    def __init__(self, mode: str = "image", qr_scale: float = 0.75):
+        self.mode = mode
+        self.scale = min(1.0, max(0.3, float(qr_scale)))
+        self.window_name = "AirQR Optical Transfer"
+        self.screen_width, self.screen_height = _get_screen_size()
+        self._window_inited = False
+
+    def _init_window(self, width: int, height: int):
+        cv2 = _need("cv2")
+        if not self._window_inited:
+            cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
+            try:
+                cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
+            except Exception:
+                pass
+            self._window_inited = True
+        x = max(0, (self.screen_width - width) // 2)
+        y = max(0, (self.screen_height - height) // 2)
+        try:
+            cv2.moveWindow(self.window_name, x, y)
+        except Exception:
+            pass
+
+    def show(self, frame_bytes: bytes, caption: str = ""):
+        from core.optical import GRID_COLS, GRID_ROWS, bytes_to_grid
+
+        grid = bytes_to_grid(frame_bytes)
+        if self.mode != "image":
+            os.system("cls" if os.name == "nt" else "clear")
+            if caption:
+                print(caption)
+            for row in grid:
+                print("".join("##" if bit else "  " for bit in row))
+            return
+
+        cv2 = _need("cv2")
+        np = _need("numpy")
+        arr = np.array(grid, dtype=np.uint8) * 255
+        max_w = int(self.screen_width * self.scale)
+        max_h = int(self.screen_height * self.scale)
+        scale = max(2, min(max_w // GRID_COLS, max_h // GRID_ROWS))
+        big = cv2.resize(arr, (GRID_COLS * scale, GRID_ROWS * scale),
+                         interpolation=cv2.INTER_NEAREST)
+        big = cv2.cvtColor(big, cv2.COLOR_GRAY2BGR)
+        title = f"{self.window_name} - {caption}" if caption else self.window_name
+        self._init_window(GRID_COLS * scale, GRID_ROWS * scale)
+        try:
+            cv2.setWindowTitle(self.window_name, title)
+        except Exception:
+            pass
+        cv2.imshow(self.window_name, big)
+        cv2.waitKey(1)
+
+    def close(self):
+        if self.mode != "image":
+            return
+        try:
+            cv2 = _need("cv2")
+            cv2.destroyWindow(self.window_name)
+            cv2.waitKey(1)
+        except Exception:
+            pass
 
 
 class QRScanner:
@@ -137,6 +217,7 @@ class QRScanner:
 
     def _init_window(self):
         if not self._window_inited:
+            cv2 = _need("cv2")
             cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
             try:
                 cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
@@ -148,6 +229,7 @@ class QRScanner:
             self._window_inited = True
 
     def __enter__(self):
+        cv2 = _need("cv2")
         self.screen_width, self.screen_height = _get_screen_size()
         self.cap = cv2.VideoCapture(self.camera_id)
         if not self.cap.isOpened():
@@ -165,6 +247,7 @@ class QRScanner:
             self.cap.release()
             self.cap = None
         try:
+            cv2 = _need("cv2")
             cv2.destroyWindow(self.window_name)
         except Exception:
             pass
@@ -175,6 +258,7 @@ class QRScanner:
         or any QR if filter_fn is None."""
         if not self.cap:
             raise RuntimeError("Scanner not opened. Use 'with' block.")
+        cv2 = _need("cv2")
         detector = cv2.QRCodeDetector()
         start = time.time()
         while time.time() - start < timeout:
