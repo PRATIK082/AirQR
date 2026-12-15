@@ -122,6 +122,8 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
     print(f"Transfer ID: {transfer_id.hex()}")
     print(f"Files: {len(files)}, Encrypted: {encrypted}")
     print("Position receiver camera, then press ENTER to start.")
+    print("  (Normal ACK mode needs this PC's webcam. For phone web receive use")
+    print("   --web --broadcast with Receive (QR), or --optical with Optical.)")
     input()
 
     display = None
@@ -199,8 +201,17 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
             display.close()
         return
 
-    scanner = QRScanner(camera_id)
-    scanner.__enter__()
+    try:
+        scanner = QRScanner(camera_id)
+        scanner.__enter__()
+    except RuntimeError as exc:
+        print(f"\nCamera error: {exc}")
+        print("Normal ACK mode requires this PC/laptop webcam to scan the")
+        print("receiver's ACK QR code. For a phone receiving in the web UI:")
+        print(f"  QR receiver tab:  airqr send \"{source}\" --web --broadcast")
+        print(f"  Optical tab:      airqr send \"{source}\" --optical")
+        display.close()
+        return
 
     try:
         # Send manifest

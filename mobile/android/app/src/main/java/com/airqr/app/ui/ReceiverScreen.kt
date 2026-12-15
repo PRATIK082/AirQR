@@ -62,11 +62,8 @@ private fun saveToDownloads(context: Context, name: String, mime: String, bytes:
             resolver.openOutputStream(uri)?.use { it.write(bytes) }
             "Saved Downloads/AirQR/$safe"
         } else {
-            @Suppress("DEPRECATION")
-            val dir = java.io.File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "AirQR"
-            )
+            val base = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+            val dir = java.io.File(base, "AirQR")
             dir.mkdirs()
             val f = java.io.File(dir, safe)
             f.writeBytes(bytes)
