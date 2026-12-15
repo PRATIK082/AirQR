@@ -26,6 +26,23 @@ def _get_screen_size():
         except Exception:
             return 1920, 1080
 
+def _get_work_area():
+    """Return the usable desktop rectangle (excludes the Windows taskbar)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        rect = wintypes.RECT()
+        # SPI_GETWORKAREA = 0x0030
+        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+            width = max(0, rect.right - rect.left)
+            height = max(0, rect.bottom - rect.top)
+            if width and height:
+                return rect.left, rect.top, width, height
+    except Exception:
+        pass
+    width, height = _get_screen_size()
+    return 0, 0, width, height
+
 
 class DisplayClosed(Exception):
     """Raised when the user closes a display window."""
@@ -38,6 +55,7 @@ class QRDisplay:
         self.qr_height_scale = min(1.0, max(0.3, float(qr_height_scale)))
         self.window_name = "QR Transfer - Display"
         self.screen_width, self.screen_height = _get_screen_size()
+        self.work_left, self.work_top, self.work_width, self.work_height = _get_work_area()
         self._window_inited = False
 
     def _init_window(self, width: int | None = None, height: int | None = None):
@@ -50,13 +68,23 @@ class QRDisplay:
                 cv2.setWindowProperty(self.window_name, cv2.WND_PROP_TOPMOST, 1)
             except Exception:
                 pass
-            x = max(0, (self.screen_width - 600) // 2)
-            y = max(0, (self.screen_height - 600) // 3)
-            cv2.moveWindow(self.window_name, x, y)
             self._window_inited = True
         if width and height:
             try:
                 cv2.resizeWindow(self.window_name, int(width), int(height))
+            except Exception:
+                pass
+            # Center inside the usable desktop, reserving room for the title bar
+            # and a small margin so the bottom of the QR is never behind the taskbar.
+            margin = 8
+            decor_h = 48
+            outer_h = int(height) + decor_h
+            x = self.work_left + max(margin, (self.work_width - int(width)) // 2)
+            y = self.work_top + max(margin, (self.work_height - outer_h) // 2)
+            x = min(x, self.work_left + max(margin, self.work_width - int(width) - margin))
+            y = min(y, self.work_top + max(margin, self.work_height - outer_h - margin))
+            try:
+                cv2.moveWindow(self.window_name, int(x), int(y))
             except Exception:
                 pass
 
@@ -93,8 +121,8 @@ class QRDisplay:
             arr = cv2.cvtColor(arr, cv2.COLOR_RGB2BGR)
             h, w = arr.shape[:2]
 
-            max_w = int(self.screen_width * self.qr_scale)
-            max_h = int(self.screen_height * self.qr_height_scale)
+            max_w = int(min(self.work_width * self.qr_scale, self.work_width - 32))
+            max_h = int(min(self.work_height * self.qr_height_scale, self.work_height - 64))
             scale = min(max_w / w, max_h / h)
             scale = max(2, int(scale))
 
@@ -125,8 +153,8 @@ class QRDisplay:
             cv2 = _need("cv2")
             np = _need("numpy")
             self._check_open()
-            cw = int(self.screen_width * 0.80)
-            ch = int(self.screen_height * 0.60)
+            cw = int(min(self.work_width * 0.80, self.work_width - 32))
+            ch = int(min(self.work_height * 0.60, self.work_height - 64))
             self._init_window(cw, ch)
             canvas = np.ones((ch, cw, 3), dtype=np.uint8) * 255
 
