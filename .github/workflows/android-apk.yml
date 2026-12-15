@@ -22,6 +22,9 @@ jobs:
           java-version: "17"
 
       - uses: android-actions/setup-android@v3
+        with:
+          # Newer cmdline-tools no longer ship the obsolete `tools` package.
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       # No Gradle wrapper in repo: install a pinned Gradle directly.
       # AGP 8.5.0 requires Gradle 8.7+ and JDK 17 (provided above).
