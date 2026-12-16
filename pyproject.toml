@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "airqr"
-version = "1.0.0"
+version = "1.1.0b1"
 description = "Offline QR-code file transfer for PC and mobile"
 readme = "README.md"
 requires-python = ">=3.10"

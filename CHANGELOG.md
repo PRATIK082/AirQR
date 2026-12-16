@@ -5,6 +5,7 @@ All notable changes to AirQR are documented in this file.
 ## [Unreleased] — 2026-12-15
 
 ### Added
+- Beta distribution package prepared as `airqr` `1.1.0b1` (wheel + source archive) for global `pip install` testing.
 - Android Play Store release prep: adaptive + monochrome + legacy launcher icons for all densities, 512x512 Play icon, 1024x500 feature graphic, versionCode 2 / versionName 1.1.0, signed release AAB, and an upload-keystore workflow kept out of Git.
 - Run/test matrix (`docs/TESTING.md`), Play Console checklist (`docs/PLAY_STORE.md`), and a self-contained web privacy policy (`web/privacy.html`).
 - **Optical grid transfer mode (OTF1 / OptiTransfer protocol)** for screen-to-camera transfers:
