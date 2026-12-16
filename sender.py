@@ -36,7 +36,7 @@ def is_ack_transfer(s, transfer_id):
 
 def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, web_mode=False, broadcast=False,
                   chunk_size_override=0, parity_override=None, frame_interval=1.2, manifest_chunk=800,
-                  qr_scale=0.75):
+                  qr_scale=0.90):
     files = collect_files(source)
     if not files:
         print("No files found.")
@@ -128,7 +128,7 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
 
     display = None
     try:
-        from qr_utils import QRDisplay, QRScanner
+        from qr_utils import DisplayClosed, QRDisplay, QRScanner
         # Pre-check per-mode deps so error names the real package:
         # ascii needs only qrcode; image needs qrcode+cv2+numpy+PIL.
         __import__("qrcode")
@@ -155,7 +155,7 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
             # prepare file packets (reuse logic)
             file_packets_local = {}
             for fi, f in enumerate(files):
-                fid = fi + 1
+                fid = fi
                 plain_chunks = file_plain_chunks[fi]
                 dc = len(plain_chunks)
                 parity_plain = rs_encode_chunks(plain_chunks, parity_count) if parity_count > 0 else []
@@ -195,7 +195,7 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
                 for pkt in bpkts:
                     display.show(pkt.to_qr())
                     time.sleep(frame_interval)
-        except KeyboardInterrupt:
+        except (KeyboardInterrupt, DisplayClosed):
             print("\nStopped.")
         finally:
             display.close()
@@ -229,7 +229,7 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
         # Prepare file packets
         file_packets = {}  # fid -> {chunk_index: Packet}
         for fi, f in enumerate(files):
-            fid = fi + 1
+            fid = fi
             plain_chunks = file_plain_chunks[fi]
             dc = len(plain_chunks)
             # parity over plain chunks
@@ -300,12 +300,14 @@ def send_transfer(source, passphrase=None, display_mode="image", camera_id=0, we
                     _send_with_ack(pkts[mi], display, scanner, transfer_id)
 
         print("Transfer finished.")
+    except DisplayClosed:
+        print("\nDisplay window closed; stopping transfer.")
     finally:
         scanner.release()
         display.close()
 
 
-def send_optical(source, display_mode="image", frame_interval=1.2, qr_scale=0.75):
+def send_optical(source, display_mode="image", frame_interval=1.2, qr_scale=0.90):
     """Send one file with the OptiTransfer optical-grid protocol (screen -> camera)."""
     from core import optical
 
@@ -432,7 +434,7 @@ def main():
     p_send.add_argument("--parity", type=int, default=None, help="Override parity/FEC count (0-4, default 2, 0 in --web)")
     p_send.add_argument("--frame-interval", type=float, default=1.2, help="Broadcast frame interval in seconds (0.5-3.0)")
     p_send.add_argument("--manifest-chunk", type=int, default=800, help="Manifest chunk size in bytes")
-    p_send.add_argument("--qr-scale", type=float, default=0.75, help="PC QR window size as fraction of screen width (0.3-1.0, default 0.75). Larger = easier for phone to scan from distance.")
+    p_send.add_argument("--qr-scale", type=float, default=0.90, help="PC QR window size as fraction of screen width (0.3-1.0, default 0.90). Larger = easier for phone to scan from distance.")
     p_send.add_argument("--optical", action="store_true", help="Send one file using the 96x64 optical-grid protocol (OptiTransfer v1); receive in web Optical tab")
     args = parser.parse_args()
     if args.cmd == "send" and args.optical:

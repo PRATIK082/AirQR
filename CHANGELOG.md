@@ -5,6 +5,7 @@ All notable changes to AirQR are documented in this file.
 ## [Unreleased] — 2026-12-15
 
 ### Added
+- Beta distribution package prepared as `airqr` `1.1.0b1` (wheel + source archive) for global `pip install` testing.
 - Android Play Store release prep: adaptive + monochrome + legacy launcher icons for all densities, 512x512 Play icon, 1024x500 feature graphic, versionCode 2 / versionName 1.1.0, signed release AAB, and an upload-keystore workflow kept out of Git.
 - Run/test matrix (`docs/TESTING.md`), Play Console checklist (`docs/PLAY_STORE.md`), and a self-contained web privacy policy (`web/privacy.html`).
 - **Optical grid transfer mode (OTF1 / OptiTransfer protocol)** for screen-to-camera transfers:
@@ -56,6 +57,8 @@ All notable changes to AirQR are documented in this file.
   `pyproject.toml` packaging metadata.
 
 ### Fixed
+- Use 0-based file IDs for data/parity packets so every receiver maps chunks to the correct manifest file (previously web/Android receivers stayed at 0 chunks).
+- Resize QR windows to the rendered code and stop sending cleanly when the sender window is closed instead of reopening it.
 - Optical sender now draws the cyan calibration frame expected by the web receiver and gives clear fallback guidance when normal ACK mode cannot open a PC webcam.
 - Receiver output path traversal is now prevented by `safe_output_path()` real-path checks;
   files outside the destination directory are rejected.

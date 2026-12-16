@@ -119,7 +119,7 @@ async function startSend() {
     packets.push({ transferId, fileId: 0xFFFFFFFF, totalChunks: manifestChunks.length, chunkIndex: i, payload: mc, flags: 8 });
   });
   fileObjs.forEach((f, fi) => {
-    const fid = fi+1;
+    const fid = fi;
     const dc = f.data.length;
     f.data.forEach((chunk, ci) => {
       let flags = 0;

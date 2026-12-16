@@ -261,7 +261,7 @@ fun SenderScreen() {
                 }
                 dataChunks.forEachIndexed { i, dc ->
                     val flags = if (i == dataChunks.size - 1) FLAG_FINAL else 0
-                    frames.add(FrameSpec(1, dataChunks.size, i, dc, flags))
+                    frames.add(FrameSpec(0, dataChunks.size, i, dc, flags))
                 }
                 frames.add(FrameSpec(0, 0, 0, ByteArray(0), FLAG_DONE))
 
